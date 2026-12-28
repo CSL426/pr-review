@@ -66,7 +66,7 @@ export const markerFor = diff => `<!-- claude-review:${createHash('sha256').upda
 // 內容來自模型，不讓它標記到人或塞進 HTML 註解
 const safe = text => text.replaceAll('@', '@\u200b').replaceAll('<', '&lt;')
 
-export function render({ review, skipped, marker, repo, sha }) {
+export function render({ review, skipped, ignored = 0, marker, repo, sha }) {
   const findings = [...review.findings].sort((a, b) => a.severity.localeCompare(b.severity))
   const lines = [marker, '### Claude 審查', '', findings.length ? safe(review.conclusion) : '沒有發現需要修的問題。', '']
   for (const f of findings) {
@@ -78,6 +78,7 @@ export function render({ review, skipped, marker, repo, sha }) {
     )
   }
   lines.push(`確認過：${safe(review.checked)}`)
+  if (ignored) lines.push('', `另有 ${ignored} 個鎖定檔或自動產生的檔案沒有送審。`)
   if (skipped.length) lines.push('', `⚠ 改動太大，這些檔案沒有審到：${skipped.map(safe).join('、')}`)
   return lines.join('\n')
 }

@@ -44,10 +44,12 @@ const tools = [
 // checkout 拿到的是合併後的 commit，第一個父節點就是目標分支
 const diff = git('diff', '--no-color', 'HEAD^1', 'HEAD', '--', '.', ...EXCLUDED)
 const marker = markerFor(diff)
+const changed = (...only) => git('diff', '--name-only', 'HEAD^1', 'HEAD', '--', '.', ...only).split('\n').filter(Boolean).length
+const ignored = changed() - changed(...EXCLUDED)
 const comments = JSON.parse(run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${pr}/comments`])).flat()
 const previous = comments.findLast(c => c.user.login === 'github-actions[bot]' && c.body.startsWith('<!-- claude-review:'))
 
-if (!diff.trim()) console.log('沒有需要審查的改動')
+if (!diff.trim()) console.log(`沒有需要審查的改動（${ignored} 個鎖定檔或自動產生的檔案不送審）`)
 else if (previous?.body.startsWith(marker)) console.log('改動跟上次審過的一樣，略過')
 else {
   const { text, skipped } = fitDiff(diff)
@@ -66,7 +68,7 @@ else {
   // 被截斷、拒答或工具用到上限都算失敗，不能當成「沒有問題」
   if (message.stop_reason !== 'end_turn') throw new Error(`審查沒有完成：${message.stop_reason}`)
   const review = JSON.parse(message.content.filter(b => b.type === 'text').at(-1).text)
-  const comment = JSON.stringify({ body: render({ review, skipped, marker, repo, sha }) })
+  const comment = JSON.stringify({ body: render({ review, skipped, ignored, marker, repo, sha }) })
   // 改同一則留言，推新的 commit 才不會每次都寄信
   if (previous) run('gh', ['api', '-X', 'PATCH', `repos/${repo}/issues/comments/${previous.id}`, '--input', '-'], comment)
   else run('gh', ['api', `repos/${repo}/issues/${pr}/comments`, '--input', '-'], comment)

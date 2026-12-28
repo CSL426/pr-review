@@ -19,12 +19,13 @@ test('留言依嚴重度排序，標出沒審到的檔案，內容不會標記�
   const finding = { file: 'src/a b.ts', line: 3, problem: '@someone <!-- x', steps: 's', fix: 'f' }
   const body = render({
     review: { conclusion: '有問題', checked: '權限', findings: [{ ...finding, severity: 'P2' }, { ...finding, severity: 'P0' }] },
-    skipped: ['big.ts'], marker: markerFor('d'), repo: 'o/r', sha: 'abc',
+    skipped: ['big.ts'], ignored: 2, marker: markerFor('d'), repo: 'o/r', sha: 'abc',
   })
   assert.ok(body.startsWith('<!-- claude-review:'))
   assert.ok(body.indexOf('**P0**') < body.indexOf('**P2**'))
   assert.ok(body.includes('https://github.com/o/r/blob/abc/src/a%20b.ts#L3'))
   assert.ok(body.includes('沒有審到：big.ts'))
+  assert.ok(body.includes('另有 2 個鎖定檔'))
   assert.ok(!body.includes('@someone'))
   assert.equal(body.match(/<!--/g).length, 1)
 })
