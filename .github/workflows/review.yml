@@ -1,0 +1,42 @@
+name: Claude Review
+
+# 其他專案用 `uses: CSL426/pr-review/.github/workflows/review.yml@main` 呼叫
+on:
+  workflow_call:
+    inputs:
+      about:
+        description: 一兩句話說明專案是什麼、最怕哪裡出錯
+        type: string
+        default: ''
+
+jobs:
+  review:
+    name: Claude 審查
+    # fork 的 PR 拿不到憑證，不跑；草稿等準備好再審
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 連續推送時只審最新的一次
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      # 換 Claude API 的短期憑證，不存 API 金鑰
+      id-token: write
+    env:
+      # 這些是識別碼，不是密鑰；由呼叫的專案設成 Actions variables
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 合併後的 commit 和它的父節點，才能比對差異
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: CSL426/pr-review@main
+        with:
+          about: ${{ inputs.about }}

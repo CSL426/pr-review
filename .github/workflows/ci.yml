@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 測試
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      - run: node --check review.mjs
+      - run: node --test

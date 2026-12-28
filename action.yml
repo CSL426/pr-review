@@ -1,0 +1,33 @@
+name: Claude PR review
+description: 用 Claude API 審查 PR，結果貼成一則留言
+inputs:
+  about:
+    description: 一兩句話說明專案是什麼、最怕哪裡出錯
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+    # 用 corepack 而不是 pnpm/action-setup：後者會跟呼叫端專案自己的 pnpm 版本設定衝突
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      run: corepack pnpm install --frozen-lockfile --ignore-scripts
+    - name: 取得 GitHub 身分憑證
+      shell: bash
+      run: |
+        curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$RUNNER_TEMP/id-token"
+    - name: 審查
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/review.mjs"
+      env:
+        ABOUT: ${{ inputs.about }}
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/id-token

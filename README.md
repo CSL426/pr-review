@@ -1,0 +1,42 @@
+# pr-review
+
+用 Claude 審查 PR，結果貼成一則留言。推新的 commit 會更新同一則，不會一直寄信。
+
+## 接到其他專案
+
+在專案加一個檔案 `.github/workflows/claude-review.yml`，改最後一行就好：
+
+```yaml
+name: Claude Review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+jobs:
+  review:
+    uses: CSL426/pr-review/.github/workflows/review.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    with:
+      about: 一兩句話說明這個專案是什麼、最怕哪裡出錯
+```
+
+再到那個專案的 Settings → Secrets and variables → Actions → Variables 設四個值（識別碼，不是密鑰）：`ANTHROPIC_FEDERATION_RULE_ID`、`ANTHROPIC_ORGANIZATION_ID`、`ANTHROPIC_SERVICE_ACCOUNT_ID`、`ANTHROPIC_WORKSPACE_ID`。
+
+這個 repo 是私人的時候，只有 CSL426 的私人專案能呼叫。
+
+## 怎麼運作
+
+- 直接呼叫 Claude API，不用 `claude-code-action`：後者算 Claude Code 用量，Max 方案附的 API 額度付不了。
+- 用 GitHub 的短期身分換 Claude 憑證，不存金鑰。Claude Console 的規則只認從這個 repo 的 `review.yml@main` 發出的請求。
+- 模型只能讀檔和搜尋已提交的內容，不能改檔，也不執行 PR 裡的程式。
+- 只報 P0～P2 的實際問題，附檔案行號、重現步驟和建議修法。
+- 草稿和 fork 來的 PR 不審；改動跟上次審過的一樣就略過；改動太大時列出沒審到的檔案。
+- 被截斷、拒答或額度用完時檢查會失敗，不會當成沒問題。
+
+## 開發
+
+`pnpm install`、`pnpm test`。改 `main` 會立刻影響所有接上的專案，所以先開 PR。
