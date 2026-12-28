@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import Anthropic from '@anthropic-ai/sdk'
 import { betaTool } from '@anthropic-ai/sdk/helpers/beta/json-schema'
-import { EXCLUDED, fitDiff, markerFor, render, rulesFor, SCHEMA } from './lib.mjs'
+import { countIgnored, EXCLUDED, fitDiff, markerFor, render, rulesFor, SCHEMA } from './lib.mjs'
 
 const { GITHUB_REPOSITORY: repo, PR_NUMBER: pr, HEAD_SHA: sha } = process.env
 const run = (cmd, args, input) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, input })
@@ -43,9 +43,8 @@ const tools = [
 
 // checkout 拿到的是合併後的 commit，第一個父節點就是目標分支
 const diff = git('diff', '--no-color', 'HEAD^1', 'HEAD', '--', '.', ...EXCLUDED)
-const marker = markerFor(diff)
-const changed = (...only) => git('diff', '--name-only', 'HEAD^1', 'HEAD', '--', '.', ...only).split('\n').filter(Boolean).length
-const ignored = changed() - changed(...EXCLUDED)
+const ignored = countIgnored(git, 'HEAD^1', 'HEAD')
+const marker = markerFor(diff, ignored)
 const comments = JSON.parse(run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${pr}/comments`])).flat()
 const previous = comments.findLast(c => c.user.login === 'github-actions[bot]' && c.body.startsWith('<!-- claude-review:'))
 

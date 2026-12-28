@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { EXCLUDED, fitDiff, markerFor, render, rulesFor } from '../lib.mjs'
+import { countIgnored, EXCLUDED, fitDiff, markerFor, render, rulesFor } from '../lib.mjs'
 
 const part = (name, size) => `diff --git a/${name} b/${name}\n+${'x'.repeat(size)}\n`
 
@@ -35,19 +35,37 @@ test('有寫專案說明就用它，沒寫就請模型看 README', () => {
   assert.match(rulesFor(''), /README/)
 })
 
-test('只排除鎖定檔與產生的檔案，根目錄和子目錄都算', () => {
+function withRepo(work) {
   const dir = mkdtempSync(path.join(tmpdir(), 'pr-review-'))
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
+  const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { encoding: 'utf8' })
+  const write = (file, text = 'x\n') => {
+    mkdirSync(path.join(dir, path.dirname(file)), { recursive: true })
+    writeFileSync(path.join(dir, file), text)
+  }
   try {
     git('init', '-q')
-    const files = ['uv.lock', 'web/pnpm-lock.yaml', 'dist/app.js', 'api/generated/x.py', 'a/lib.min.js', 'main.py', 'web/src/App.tsx', 'db/migrations/1.sql']
-    for (const f of files) {
-      mkdirSync(path.join(dir, path.dirname(f)), { recursive: true })
-      writeFileSync(path.join(dir, f), 'x\n')
-    }
-    git('add', '-A')
-    assert.deepEqual(git('ls-files', '--', '.', ...EXCLUDED).trim().split('\n').sort(), ['db/migrations/1.sql', 'main.py', 'web/src/App.tsx'])
+    work(git, write)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}
+
+test('只排除鎖定檔與產生的檔案，根目錄和子目錄都算', () => withRepo((git, write) => {
+  for (const f of ['uv.lock', 'web/pnpm-lock.yaml', 'dist/app.js', 'api/generated/x.py', 'a/lib.min.js', 'main.py', 'web/src/App.tsx', 'db/migrations/1.sql']) write(f)
+  git('add', '-A')
+  assert.deepEqual(git('ls-files', '--', '.', ...EXCLUDED).trim().split('\n').sort(), ['db/migrations/1.sql', 'main.py', 'web/src/App.tsx'])
+}))
+
+test('一般檔案搬進排除的目錄也算沒送審', () => withRepo((git, write) => {
+  write('src/x.js', 'a\nb\nc\nd\n')
+  git('add', '-A')
+  git('commit', '-qm', '1')
+  mkdirSync(path.join(git('rev-parse', '--show-toplevel').trim(), 'vendor'))
+  git('mv', 'src/x.js', 'vendor/x.js')
+  write('uv.lock')
+  git('add', '-A')
+  git('commit', '-qm', '2')
+  assert.equal(countIgnored(git, 'HEAD~1', 'HEAD'), 2)
+}))
+
+test('沒送審的數量變了，標記也要變', () => assert.notEqual(markerFor('d', 0), markerFor('d', 1)))

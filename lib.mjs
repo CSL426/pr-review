@@ -48,6 +48,12 @@ export const SCHEMA = {
   },
 }
 
+/** 這次改動裡沒送審的檔案數。不偵測改名，否則一般檔案搬進排除的目錄會少算。 */
+export function countIgnored(git, from, to) {
+  const count = (...only) => git('diff', '--no-renames', '--name-only', from, to, '--', '.', ...only).split('\n').filter(Boolean).length
+  return count() - count(...EXCLUDED)
+}
+
 /** 依檔案切開，從頭放到上限為止；放不下的檔名另外回傳。 */
 export function fitDiff(diff, max = MAX_DIFF_CHARS) {
   const kept = [], skipped = []
@@ -61,7 +67,8 @@ export function fitDiff(diff, max = MAX_DIFF_CHARS) {
   return { text: kept.join(''), skipped }
 }
 
-export const markerFor = diff => `<!-- claude-review:${createHash('sha256').update(diff).digest('hex').slice(0, 16)} -->`
+/** 沒送審的數量也算進去，只動到鎖定檔時留言才會更新 */
+export const markerFor = (diff, ignored = 0) => `<!-- claude-review:${createHash('sha256').update(`${ignored}\n${diff}`).digest('hex').slice(0, 16)} -->`
 
 // 內容來自模型，不讓它標記到人或塞進 HTML 註解
 const safe = text => text.replaceAll('@', '@\u200b').replaceAll('<', '&lt;')
