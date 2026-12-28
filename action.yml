@@ -22,6 +22,8 @@ runs:
       run: |
         curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
           "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$RUNNER_TEMP/id-token"
+        # 換憑證失敗時 Claude 不說原因，留下這兩個值才對得出規則哪裡不符；只印身分，不印憑證
+        jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | . + "=" * ((4 - length % 4) % 4) | @base64d | fromjson | "sub: \(.sub)", "job_workflow_ref: \(.job_workflow_ref)"' "$RUNNER_TEMP/id-token"
     - name: 審查
       shell: bash
       run: node "$GITHUB_ACTION_PATH/review.mjs"
