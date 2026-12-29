@@ -3,13 +3,27 @@ name: Claude Review
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
+  push:
+    branches: [main, dev]
 
 jobs:
   review:
+    if: github.event_name == 'pull_request'
     uses: CSL426/pr-review/.github/workflows/review.yml@main
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
+    with:
+      about: 給其他專案共用的 PR 審查程式，在 GitHub Actions 裡執行。最怕漏審卻顯示通過、憑證外洩，或執行到 PR 裡的程式。
+
+  push:
+    if: github.event_name == 'push'
+    uses: CSL426/pr-review/.github/workflows/review-push.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
       id-token: write
     with:
       about: 給其他專案共用的 PR 審查程式，在 GitHub Actions 裡執行。最怕漏審卻顯示通過、憑證外洩，或執行到 PR 裡的程式。
