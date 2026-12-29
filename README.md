@@ -60,4 +60,4 @@ jobs:
 
 ## 開發
 
-`pnpm install`、`pnpm test`。改 `main` 會立刻影響所有接上的專案，所以先開 PR。
+`pnpm install`、`pnpm test`。端到端測試要在 Linux 或 WSL 跑，Windows 會略過。改 `main` 會立刻影響所有接上的專案，所以先開 PR。
