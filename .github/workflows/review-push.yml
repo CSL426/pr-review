@@ -1,0 +1,39 @@
+name: Claude Push Review
+
+# 直接推到主要分支、沒有經過 PR 的改動。其他專案用 `uses: CSL426/pr-review/.github/workflows/review-push.yml@main` 呼叫。
+# 跟 review.yml 分開，是因為這裡要能寫 issue：被呼叫的流程不能比呼叫端要求更多權限，合在一起會讓只審 PR 的專案全部啟動失敗。
+on:
+  workflow_call:
+    inputs:
+      about:
+        description: 一兩句話說明專案是什麼、最怕哪裡出錯
+        type: string
+        default: ''
+
+jobs:
+  review:
+    name: Claude 審查
+    if: ${{ github.event_name == 'push' && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 不設 concurrency：每次推送的範圍都不同，取消或排隊被擠掉就會有改動沒審到
+    permissions:
+      contents: read
+      issues: write
+      # 查這次推送是不是審過的 PR 合併進來的
+      pull-requests: read
+      # 換 Claude API 的短期憑證，不存 API 金鑰
+      id-token: write
+    env:
+      # 這些是識別碼，不是密鑰；由呼叫的專案設成 Actions variables
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: CSL426/pr-review@main
+        with:
+          about: ${{ inputs.about }}

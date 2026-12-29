@@ -1,5 +1,5 @@
-name: Claude PR review
-description: 用 Claude API 審查 PR，結果貼成一則留言
+name: Claude review
+description: 用 Claude API 審查 PR 或推送，結果貼成留言
 inputs:
   about:
     description: 一兩句話說明專案是什麼、最怕哪裡出錯
@@ -30,6 +30,4 @@ runs:
       env:
         ABOUT: ${{ inputs.about }}
         GH_TOKEN: ${{ github.token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/id-token
