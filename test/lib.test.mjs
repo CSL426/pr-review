@@ -4,7 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { countIgnored, EXCLUDED, fitDiff, markerFor, render, rulesFor } from '../lib.mjs'
+import {
+  alreadyReviewed, countIgnored, describePush, EXCLUDED, fitDiff, markerFor, pickThread, pushHeader, render, rulesFor, THREAD,
+} from '../lib.mjs'
 
 const part = (name, size) => `diff --git a/${name} b/${name}\n+${'x'.repeat(size)}\n`
 
@@ -69,3 +71,26 @@ test('一般檔案搬進排除的目錄也算沒送審', () => withRepo((git, wr
 }))
 
 test('沒送審的數量變了，標記也要變', () => assert.notEqual(markerFor('d', 0), markerFor('d', 1)))
+
+test('推送審查的 issue 只認程式自己開的、還開著的，有兩張時用編號小的', () => {
+  const issue = (number, more = {}) => ({ number, state: 'open', user: { login: 'github-actions[bot]' }, body: `${THREAD}\n說明`, ...more })
+  assert.equal(pickThread([issue(9), issue(4)]).number, 4)
+  assert.equal(pickThread([issue(1, { user: { login: 'stranger' } }), issue(2, { state: 'closed' }), issue(3, { pull_request: {} }), issue(5, { body: null })]), undefined)
+})
+
+test('別人貼一樣的標記不算審過', () => {
+  const comment = login => [{ user: { login }, body: `${markerFor('d')}\n內容` }]
+  assert.ok(alreadyReviewed(comment('github-actions[bot]'), markerFor('d')))
+  assert.ok(!alreadyReviewed(comment('stranger'), markerFor('d')))
+})
+
+test('一次推送的多個 commit 合成一份說明，標頭連到這次的範圍', () => {
+  const commits = [{ id: 'a'.repeat(40), message: 'fix: 一\n\n細節' }, { id: 'b'.repeat(40), message: 'feat: 二' }]
+  const about = describePush({ ref: 'refs/heads/main', commits })
+  assert.equal(about.title, '推送到 main，2 個 commit')
+  assert.match(about.body, /- aaaaaaaa fix: 一[\s\S]*- bbbbbbbb feat: 二/)
+  const header = pushHeader({ repo: 'o/r', branch: 'main', before: 'c'.repeat(40), after: 'b'.repeat(40), commits })
+  assert.ok(header.startsWith(`<!-- claude-push:${'b'.repeat(40)} -->`))
+  assert.match(header, /2 個 commit · \[cccccccc\.\.\.bbbbbbbb\]/)
+  assert.match(pushHeader({ repo: 'o/r', branch: 'dev', before: '0'.repeat(40), after: 'b'.repeat(40) }), /新分支/)
+})
