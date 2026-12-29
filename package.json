@@ -1,5 +1,6 @@
 {
   "name": "pr-review",
+  "description": "Claude review for pull requests and direct pushes",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.2.2",
