@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {
-  alreadyReviewed, countIgnored, describePush, EXCLUDED, fitDiff, markerFor, pickThread, pushHeader, render, rulesFor, THREAD,
+  alreadyReviewed, countIgnored, describePush, EXCLUDED, fitDiff, markerFor, pickThread, pushHeader, readState, render, rulesFor, THREAD,
 } from '../lib.mjs'
 
 const part = (name, size) => `diff --git a/${name} b/${name}\n+${'x'.repeat(size)}\n`
@@ -93,4 +93,20 @@ test('一次推送的多個 commit 合成一份說明，標頭連到這次的範
   assert.ok(header.startsWith(`<!-- claude-push:${'b'.repeat(40)} -->`))
   assert.match(header, /2 個 commit · \[cccccccc\.\.\.bbbbbbbb\]/)
   assert.match(pushHeader({ repo: 'o/r', branch: 'dev', before: '0'.repeat(40), after: 'b'.repeat(40) }), /新分支/)
+})
+
+test('審到哪裡記在留言裡讀得回來；放不下、不知道漏了哪個檔案或壞掉時當成沒審過', () => {
+  const finding = { severity: 'P1', file: 'a.js', line: 1, problem: '--> <!-- 壞', steps: 's', fix: 'f' }
+  const body = (review = {}, skipped = []) => render({
+    review: { conclusion: '結論', checked: '檢查', findings: [finding], ...review }, skipped, marker: markerFor('d'), state: { head: 'a'.repeat(40), base: 'main' }, repo: 'o/r', sha: 'abc',
+  })
+  const state = readState(body())
+  assert.deepEqual([state.head, state.base, state.conclusion, state.skipped], ['a'.repeat(40), 'main', '結論', []])
+  assert.deepEqual(state.findings, [{ ...finding, sha: 'abc' }])
+  assert.equal(readState(body({ checked: 'x'.repeat(40_000) })), null)
+  assert.ok(body({ checked: 'x'.repeat(40_000) }).length < 65_536)
+  assert.equal(readState(body({}, ['（不明檔案）'])), null)
+  assert.equal(readState(`${markerFor('d')}\n<!-- claude-review-state:壞掉 -->`), null)
+  assert.equal(readState(`${markerFor('d')}\n### Claude 審查`), null)
+  assert.equal(readState(undefined), null)
 })
