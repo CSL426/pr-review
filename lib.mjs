@@ -128,7 +128,7 @@ export function readState(body = '') {
   if (!line?.startsWith(STATE)) return null
   try {
     const state = JSON.parse(Buffer.from(line.slice(STATE.length, -4), 'base64').toString('utf8'))
-    return /^[0-9a-f]{40}$/.test(state.head) && typeof state.base === 'string' && Array.isArray(state.findings) && Array.isArray(state.skipped) ? state : null
+    return [state.head, state.baseHead].every(sha => /^[0-9a-f]{40}$/.test(sha)) && typeof state.base === 'string' && Array.isArray(state.findings) && Array.isArray(state.skipped) ? state : null
   } catch {
     return null
   }

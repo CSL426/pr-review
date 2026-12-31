@@ -322,6 +322,24 @@ e2e('算不出新推的部分就整份重審，之前的問題照樣追', () => 
   assert.match(conflict.prompt, /\+rewritten[\s\S]*\+more/)
 }))
 
+e2e('目標分支被 force push 拿掉的改動，會重新算進這個 PR，要整份重審', () => withProject(async ({ git, commit, reviewPr }) => {
+  commit('a.js', '1\n')
+  git('dev', 'switch', '-qc', 'parent')
+  commit('x.js', 'from parent\n')
+  git('dev', 'switch', '-qc', 'feat')
+  commit('b.js', 'mine\n')
+  assert.doesNotMatch((await reviewPr({ base: 'parent' })).prompt, /from parent/)
+
+  git('dev', 'switch', '-q', 'parent')
+  git('dev', 'reset', '-q', '--hard', 'main')
+  commit('z.js', 'replaced\n')
+  git('dev', 'switch', '-q', 'feat')
+  commit('c.js', 'more\n')
+  const next = await reviewPr({ base: 'parent' })
+  assert.match(next.prompt, /\+from parent/)
+  assert.doesNotMatch(next.comment, /只審上次/)
+}))
+
 e2e('上次放不下的檔案，下次再推時補審', () => withProject(async ({ git, commit, reviewPr }) => {
   commit('a.js', '1\n')
   git('dev', 'switch', '-qc', 'feat')

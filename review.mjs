@@ -23,7 +23,7 @@ const fetched = commit => {
   git('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', '--quiet', '--depth=1', 'origin', commit)
   return commit
 }
-const mergeBase = (a, b) => fetched(JSON.parse(run('gh', ['api', `repos/${repo}/compare/${a}...${b}`])).merge_base_commit.sha)
+const mergeBase = (a, b) => JSON.parse(run('gh', ['api', `repos/${repo}/compare/${a}...${b}`])).merge_base_commit.sha
 
 // 只讀已提交的內容，不碰檔案系統，也不執行 PR 裡的程式
 const tools = [
@@ -61,9 +61,12 @@ const tools = [
  * 目標分支的更新兩邊都有，會抵掉；rebase 過但內容沒變也不會重審。
  * 有衝突、commit 已經拿不到時算不出來，回傳 null 改成整份重審。
  */
-function treeSince(head) {
+function treeSince({ head, baseHead }) {
   try {
-    const base = mergeBase(git('rev-parse', 'HEAD^1').trim(), fetched(head))
+    const target = git('rev-parse', 'HEAD^1').trim()
+    // 目標分支拿掉過 commit，那些改動會重新算進這個 PR，但它們沒在這裡審過，下面的比對也看不出來
+    if (baseHead !== target && mergeBase(baseHead, target) !== baseHead) throw new Error('目標分支被改寫過')
+    const base = fetched(mergeBase(target, fetched(head)))
     return git('merge-tree', '--write-tree', `--merge-base=${base}`, 'HEAD^1', head).split('\n')[0]
   } catch (err) {
     console.log(`算不出新推的部分，整份重審：${String(err.stderr || err.message).trim().split('\n')[0]}`)
@@ -79,11 +82,11 @@ function pullRequest() {
     kind: 'PR',
     state,
     // 用合併結果裡的那個 commit，不用事件上的：這才是實際審到的內容
-    progress: { head: git('rev-parse', 'HEAD^2').trim(), base: ref },
+    progress: { head: git('rev-parse', 'HEAD^2').trim(), base: ref, baseHead: git('rev-parse', 'HEAD^1').trim() },
     since: () => {
       // 換了目標分支，之前算在別人頭上的改動會變成這個 PR 的，要整份重審
       if (!state || state.base !== ref) return null
-      return treeSince(state.head)
+      return treeSince(state)
     },
     sha,
     // checkout 拿到的是合併後的 commit，第一個父節點就是目標分支
@@ -102,7 +105,7 @@ function push() {
     if (!/^0+$/.test(before)) return fetched(before)
     // 新分支沒有「之前」：從主要分支岔出來的地方算起；連主要分支都是第一次推，就跟空的比
     if (about.branch === repository.default_branch) return '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-    return mergeBase(repository.default_branch, after)
+    return fetched(mergeBase(repository.default_branch, after))
   }
   // 沒有地方放結果就先停，不要審完才發現貼不出去
   if (!repository.has_issues) throw new Error('這個 repo 關閉了 Issues，推送審查沒有地方放結果')

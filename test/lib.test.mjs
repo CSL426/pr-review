@@ -98,7 +98,7 @@ test('一次推送的多個 commit 合成一份說明，標頭連到這次的範
 test('審到哪裡記在留言裡讀得回來；放不下、不知道漏了哪個檔案或壞掉時當成沒審過', () => {
   const finding = { severity: 'P1', file: 'a.js', line: 1, problem: '--> <!-- 壞', steps: 's', fix: 'f' }
   const body = (review = {}, skipped = []) => render({
-    review: { conclusion: '結論', checked: '檢查', findings: [finding], ...review }, skipped, marker: markerFor('d'), state: { head: 'a'.repeat(40), base: 'main' }, repo: 'o/r', sha: 'abc',
+    review: { conclusion: '結論', checked: '檢查', findings: [finding], ...review }, skipped, marker: markerFor('d'), state: { head: 'a'.repeat(40), base: 'main', baseHead: 'b'.repeat(40) }, repo: 'o/r', sha: 'abc',
   })
   const state = readState(body())
   assert.deepEqual([state.head, state.base, state.conclusion, state.skipped], ['a'.repeat(40), 'main', '結論', []])
